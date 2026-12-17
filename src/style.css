@@ -2188,3 +2188,70 @@ dialog:has(.chat) {
     margin-top: 10px;
   }
 }
+.autoRecord {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: -16px 0 12px;
+  min-height: 42px;
+}
+.autoRecord button {
+  min-height: 42px;
+  font-size: 13px;
+  font-weight: 620;
+  gap: 8px;
+  flex: none;
+}
+.autoSwitch {
+  width: 34px;
+  height: 20px;
+  border-radius: 12px;
+  background: #a0a6b1;
+  padding: 3px;
+  transition: background 0.2s;
+}
+.autoSwitch::before {
+  content: "";
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 3px #13162722;
+  transition: transform 0.2s;
+}
+.enabled .autoSwitch {
+  background: #0d876b;
+}
+.enabled .autoSwitch::before {
+  transform: translateX(14px);
+}
+#auto-status {
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.enabled #auto-status {
+  color: #066750;
+  font-weight: 530;
+}
+#auto-status i {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #0d9776;
+  margin: 0 6px 1px 0;
+}
+@media (max-width: 700px) {
+  .autoRecord {
+    margin: -7px 0 9px;
+    gap: 10px;
+    justify-content: space-between;
+  }
+  #auto-status {
+    font-size: 11.5px;
+    text-align: right;
+  }
+}
