@@ -325,32 +325,53 @@ try {
   });
   const keyField = page.locator("#provider-key");
   assert.equal(await remember.isChecked(), false);
-  await keyField.fill("dummy-remember");
+  async function saveAndReload() {
+    await hit("Save settings");
+    await page.locator("dialog").waitFor({ state: "hidden" });
+    await page.reload();
+    await hit("Settings");
+  }
+  async function checkKey(name, expected) {
+    await providerPicker.selectOption(name);
+    assert.equal(await remember.isChecked(), !!expected);
+    assert.equal(await keyField.inputValue(), expected);
+  }
+  await keyField.fill("dummy-remember-deepseek");
   await remember.check();
-  await hit("Save settings");
-  await page.locator("dialog").waitFor({ state: "hidden" });
-  await page.reload();
-  await hit("Settings");
-  assert.equal(await remember.isChecked(), true);
-  assert.equal(await keyField.inputValue(), "dummy-remember");
+  await checkKey("OpenAI", "");
+  await keyField.fill("dummy-remember-openai");
+  await remember.check();
+  await checkKey("Gemini", "");
+  await keyField.fill("dummy-remember-unchecked");
+  await checkKey("DeepSeek", "dummy-remember-deepseek");
+  await see("Keys to save · DeepSeek, OpenAI");
+  await saveAndReload();
+  assert.equal(await providerPicker.inputValue(), "DeepSeek");
   assert.ok(
     !JSON.stringify(await page.evaluate(() => localStorage)).includes(
       "dummy-remember",
     ),
   );
-  await providerPicker.selectOption("OpenAI");
-  assert.equal(await keyField.inputValue(), "");
-  assert.equal(await remember.isChecked(), false);
-  await providerPicker.selectOption("DeepSeek");
-  assert.equal(await keyField.inputValue(), "dummy-remember");
+  await checkKey("Gemini", "");
+  await checkKey("DeepSeek", "dummy-remember-deepseek");
+  await checkKey("OpenAI", "dummy-remember-openai");
   await remember.uncheck();
-  await hit("Save settings");
-  await page.locator("dialog").waitFor({ state: "hidden" });
-  await page.reload();
+  await checkKey("DeepSeek", "dummy-remember-deepseek");
+  await keyField.fill("dummy-remember-updated");
+  await see("Keys to forget · OpenAI");
+  await saveAndReload();
+  await checkKey("OpenAI", "");
+  await checkKey("DeepSeek", "dummy-remember-updated");
+  await remember.uncheck();
+  await hit("Close");
   await hit("Settings");
-  assert.equal(await keyField.inputValue(), "");
-  assert.equal(await remember.isChecked(), false);
-  console.log("Opt-in key persistence, provider separation and removal passed");
+  await checkKey("DeepSeek", "dummy-remember-updated");
+  await remember.uncheck();
+  await saveAndReload();
+  await checkKey("DeepSeek", "");
+  console.log(
+    "One save across providers, opt-in, replacement, cancellation and separate removal passed",
+  );
   await hit("Close");
   await hit("History");
   await hit("Delete recording");

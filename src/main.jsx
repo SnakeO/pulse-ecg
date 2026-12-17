@@ -5,7 +5,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { loadKeys, rememberKey } from "./remember.js";
+import { loadKeys, saveKeyChanges } from "./remember.js";
 import { createRoot } from "react-dom/client";
 import {
   Activity,
@@ -135,6 +135,17 @@ function Preferences({
   const [error, setError] = useState("");
   const { preset, custom, key } = draft;
   const model = preset || custom.trim();
+  // Each provider has its own opt-in, including edits made before switching.
+  const keyChanges = Object.entries(drafts)
+    .map(([name, entry]) => [name, entry.remember ? entry.key.trim() : ""])
+    .filter(([name, value]) => value !== (savedKeys[name] || ""));
+  const toSave = keyChanges.filter(([, value]) => value).map(([name]) => name);
+  const toForget = keyChanges
+    .filter(([, value]) => !value)
+    .map(([name]) => name);
+  const incomplete = Object.entries(drafts).find(
+    ([, entry]) => entry.remember && !entry.key.trim(),
+  );
   const [test, setTest] = useState(null);
   const activeTest = useRef(null);
   function resetTest() {
@@ -180,13 +191,22 @@ function Preferences({
       onSubmit={async (e) => {
         e.preventDefault();
         if (busy) return;
+        if (incomplete) {
+          resetTest();
+          toggle(false);
+          setProvider(incomplete[0]);
+          setError(
+            "Enter your " +
+              incomplete[0] +
+              " key or uncheck Remember before saving.",
+          );
+          return;
+        }
         try {
-          await save({ provider, model, key: key.trim() }, draft.remember);
+          await save({ provider, model, key: key.trim() }, keyChanges);
         } catch {
           setError(
-            draft.remember && key.trim()
-              ? "Couldn’t save the key. Check browser storage permissions or uncheck Remember to use it for this tab."
-              : "Couldn’t remove the saved key. Check browser storage permissions and try again.",
+            "Couldn’t update saved keys. No changes were saved. Check browser storage permissions and try again.",
           );
         }
       }}
@@ -308,10 +328,11 @@ function Preferences({
           checked={draft.remember}
           aria-describedby="remember-hint"
           onChange={(e) => {
+            const remember = e.target.checked;
             setError("");
             setDrafts((prev) => ({
               ...prev,
-              [provider]: { ...draft, remember: e.target.checked },
+              [provider]: { ...draft, remember },
             }));
           }}
         />
@@ -319,11 +340,19 @@ function Preferences({
       </label>
       <small id="remember-hint">
         {draft.remember
-          ? "Anyone using this browser profile can use the key, even when Pulse is locked. Only save it on a trusted device."
+          ? `Remembering a key applies only to ${provider}. Anyone using this browser profile can use the key, even when Pulse is locked.`
           : Object.hasOwn(savedKeys, provider)
-            ? "Saving removes the stored key. Reload to clear it from this tab."
+            ? `Saving removes the stored ${provider} key. Reload to clear it from this tab.`
             : "The key clears on reload. Use a restricted key on a trusted device."}
       </small>
+      {keyChanges.some(([name]) => name !== provider) && (
+        <small className="keyChanges">
+          {toSave.length > 0 && <span>Keys to save · {toSave.join(", ")}</span>}
+          {toForget.length > 0 && (
+            <span>Keys to forget · {toForget.join(", ")}</span>
+          )}
+        </small>
+      )}
       {error && (
         <small className="testResult error" role="alert">
           {error}
@@ -1005,15 +1034,16 @@ function App({ initialKeys }) {
           : "configure",
     );
   }
-  async function prefs(next, remember) {
-    const provider = next.provider;
-    if (remember || Object.hasOwn(savedKeys, provider)) {
+  async function prefs(next, changes) {
+    if (changes.length) {
       setBusy(true);
       try {
-        await rememberKey(provider, remember ? next.key : "");
+        await saveKeyChanges(changes);
         const updated = { ...savedKeys };
-        if (remember) updated[provider] = next.key;
-        else delete updated[provider];
+        for (const [name, value] of changes) {
+          if (value) updated[name] = value;
+          else delete updated[name];
+        }
         setSavedKeys(updated);
       } finally {
         setBusy(false);

@@ -13,9 +13,14 @@ async function access(mode, action) {
   try {
     return await new Promise((resolve, reject) => {
       const tx = db.transaction("keys", mode);
-      const request = action(tx.objectStore("keys"));
-      tx.oncomplete = () => resolve(request.result);
       tx.onabort = () => reject(tx.error);
+      try {
+        const request = action(tx.objectStore("keys"));
+        tx.oncomplete = () => resolve(request?.result);
+      } catch (error) {
+        tx.abort();
+        reject(error);
+      }
     });
   } finally {
     db.close();
@@ -25,8 +30,8 @@ async function access(mode, action) {
 function params(provider, iv) {
   return { name: "AES-GCM", iv, additionalData: encoder.encode(provider) };
 }
-export async function rememberKey(provider, value) {
-  if (!value) return access("readwrite", (store) => store.delete(provider));
+async function wrapKey(provider, value) {
+  if (!value) return { provider };
   const key = await crypto.subtle.generateKey(
     { name: "AES-GCM", length: 256 },
     false,
@@ -38,7 +43,20 @@ export async function rememberKey(provider, value) {
     key,
     encoder.encode(value),
   );
-  await access("readwrite", (store) => store.put({ provider, key, iv, data }));
+  return { provider, key, iv, data };
+}
+
+// Prepare the encrypted rows first so all edits commit in one transaction.
+export async function saveKeyChanges(changes) {
+  const rows = await Promise.all(
+    changes.map(([provider, value]) => wrapKey(provider, value)),
+  );
+  await access("readwrite", (store) => {
+    for (const row of rows) {
+      if (row.key) store.put(row);
+      else store.delete(row.provider);
+    }
+  });
 }
 
 export async function loadKeys(providers) {

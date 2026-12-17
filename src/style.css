@@ -2123,3 +2123,12 @@ dialog:has(.chat) {
     margin-bottom: 2px;
   }
 }
+.keyChanges {
+  display: grid;
+  gap: 2px;
+  color: #564283;
+  background: #f5f3ff;
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-weight: 550;
+}
