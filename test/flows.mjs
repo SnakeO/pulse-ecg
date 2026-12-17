@@ -171,17 +171,21 @@ try {
     Anthropic: "claude-opus-5-5",
     DeepSeek: "deepseek-v4-pro",
   };
-  for (const provider of ["OpenAI", "Gemini", "Anthropic", "DeepSeek"]) {
+  for (const [provider, model] of [
+    ...Object.entries(models),
+    ["DeepSeek", "deepseek-flash"],
+  ]) {
+    const withImage = model !== "deepseek-v4-pro";
     await hit("Settings");
     await providerPicker.selectOption(provider);
-    await modelPicker.selectOption(models[provider]);
+    await modelPicker.selectOption(model);
     await page.locator("input[type=password]").fill("key-for-tests");
     await hit("Test");
     await see(provider + " responded successfully.");
     const probe = JSON.stringify(sent.pop());
-    assert.ok(probe.includes(models[provider]));
+    assert.ok(probe.includes(model));
     assert.ok(probe.includes("Connection test."));
-    assert.equal(probe.includes("iVBORw0KGgo"), provider !== "DeepSeek");
+    assert.equal(probe.includes("iVBORw0KGgo"), withImage);
     assert.ok(
       !/ECG|intervals|estimatedBPM|key-for-tests/i.test(
         probe.replace(/iVBOR[\w+/=]+/g, ""),
@@ -195,6 +199,10 @@ try {
       await hit("Analyze again");
     }
     await see("Review before sending");
+    assert.equal(
+      await page.locator("dialog .strip").count(),
+      Number(withImage),
+    );
     assert.equal(sent.length, before);
     await hit("Send to " + provider);
     await page
@@ -212,19 +220,18 @@ try {
       });
     assert.equal(sent.length, before + 1);
     const payload = JSON.stringify(sent.at(-1));
-    assert.ok(payload.includes(models[provider]));
+    assert.ok(payload.includes(model));
     assert.equal(payload.includes("key-for-tests"), false);
-    assert.equal(payload.includes("iVBORw0KGgo"), provider !== "DeepSeek");
+    assert.equal(payload.includes("iVBORw0KGgo"), withImage);
     assert.equal(payload.includes("detectedIntervalsMs"), true);
     assert.ok(payload.includes("health analysis"));
     assert.equal(await page.locator(".report").count(), before / 2 + 1);
     const banner = page.locator(".impression").last();
-    const expected =
-      provider === "DeepSeek"
-        ? "Inconclusive"
-        : provider === "Gemini"
-          ? "Potentially abnormal"
-          : "Normal-looking excerpt";
+    const expected = !withImage
+      ? "Inconclusive"
+      : provider === "Gemini"
+        ? "Potentially abnormal"
+        : "Normal-looking excerpt";
     assert.equal(await banner.locator("h3").innerText(), expected);
     assert.ok(
       (await banner.locator(".concerns").innerText()).includes("Concerns"),
@@ -243,7 +250,15 @@ try {
         DeepSeek: "json_object",
       }[provider],
     );
-    const q = "How should I interpret this estimate with " + provider + "?";
+    if (model === "deepseek-flash") {
+      const image = requestBody.messages[0].content[1];
+      assert.equal(image.type, "image_url");
+      assert.match(
+        image.image_url.url.slice(0, 30),
+        /^data:image\/png;base64,/,
+      );
+    }
+    const q = "How should I interpret this estimate with " + model + "?";
     await page.getByLabel("Ask a follow-up").fill(q);
     await hit("Send to " + provider);
     await page
@@ -264,17 +279,14 @@ try {
     if (provider === "Gemini")
       assert.ok(JSON.stringify(turns[1]).includes("Uneven spacing"));
     assert.ok(JSON.stringify(turns[2]).includes(q));
-    assert.equal(
-      JSON.stringify(request).includes("iVBORw0KGgo"),
-      provider !== "DeepSeek",
-    );
+    assert.equal(JSON.stringify(request).includes("iVBORw0KGgo"), withImage);
     await hit("Close");
   }
   await page.reload();
   await hit("History");
   await hit("Open saved chat");
-  await see("How should I interpret this estimate with DeepSeek?");
-  assert.equal(await page.locator(".bubble").count(), 12);
+  await see("How should I interpret this estimate with deepseek-flash?");
+  assert.equal(await page.locator(".bubble").count(), 15);
   assert.match(
     await page.locator(".potentially_abnormal").innerText(),
     /Uneven spacing/,
@@ -292,7 +304,7 @@ try {
   assert.equal(sent.at(-1)[1].messages.length, 5);
   await page.evaluate(() => (window.testStatus = 0));
   await hit("Retry with DeepSeek");
-  await page.locator(".bubble").nth(13).waitFor();
+  await page.locator(".bubble").nth(16).waitFor();
   assert.equal(
     await page
       .getByText("What should I ask my clinician?", { exact: true })

@@ -134,3 +134,15 @@ test("specific concerns survive in context, including when conflicting evidence 
     assert.match(parsed.text, /Test observation/);
   }
 });
+
+import { supportsStrip } from "../src/ai.js";
+test("DeepSeek image support follows the model, including Flash aliases", () => {
+  for (const model of [
+    "deepseek-flash",
+    "deepseek-v4-flash",
+    "deepseek-v4-flash-vision-exp",
+  ])
+    assert.ok(supportsStrip({ provider: "DeepSeek", model }));
+  for (const model of ["deepseek-v4-pro", "unknown"])
+    assert.equal(supportsStrip({ provider: "DeepSeek", model }), false);
+});

@@ -40,7 +40,14 @@ import Graph, { IconButton, Segmented, clock } from "./Graph.jsx";
 import { parseCSV, synthetic, lengthOf, csvFor, stats } from "./signal.js";
 import { store } from "./storage.js";
 import { capture, pairDevice } from "./device.js";
-import { analyze, providers, summary, strip, testProvider } from "./ai.js";
+import {
+  analyze,
+  providers,
+  summary,
+  strip,
+  supportsStrip,
+  testProvider,
+} from "./ai.js";
 import { Profiles, Connect } from "./Account.jsx";
 import { firstProfile } from "./vault.js";
 import PadGuide, { PhoneStep } from "./PadGuide.jsx";
@@ -244,8 +251,10 @@ function Preferences({
         </label>
       )}
       <small>
-        {providers[provider].textOnly
-          ? "Uses interval and signal statistics only."
+        {provider === "DeepSeek"
+          ? supportsStrip({ provider, model })
+            ? "Flash can review a six-lead waveform excerpt and timing statistics."
+            : "Statistics only. Choose deepseek-flash for waveform review."
           : "Choose a model with image input for waveform review."}
       </small>
       <label htmlFor="provider-key">API key</label>
@@ -350,8 +359,8 @@ function Review({ record, offset, settings, configure, done, close }) {
   const controller = useRef();
   useEffect(() => () => controller.current?.abort(), []);
   const picture = useMemo(
-    () => (providers[provider].textOnly ? null : strip(record, offset)),
-    [provider, offset, record],
+    () => (supportsStrip({ provider, model }) ? strip(record, offset) : null),
+    [provider, model, offset, record],
   );
   const info = useMemo(() => summary(record), [record]);
   async function send() {

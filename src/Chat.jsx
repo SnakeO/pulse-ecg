@@ -12,7 +12,7 @@ import {
   Trash2,
   ShieldCheck,
 } from "lucide-react";
-import { providers, followUp } from "./ai.js";
+import { supportsStrip, followUp } from "./ai.js";
 import { appendMessage, messagesOf, latestReview } from "./conversation.js";
 
 const suggestions = [
@@ -104,8 +104,7 @@ export default function Chat({
     input = useRef();
   const pending = last.role === "user",
     locked = saving || busy || failed;
-  const withStrip =
-    review.offset != null && !providers[settings.provider].textOnly;
+  const withStrip = review.offset != null && supportsStrip(settings);
   useEffect(() => () => controller.current?.abort(), []);
   useLayoutEffect(() => {
     const node = log.current;

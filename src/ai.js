@@ -30,9 +30,20 @@ export const providers = {
   DeepSeek: {
     models: ["deepseek-flash", "deepseek-v4-pro"],
     url: "https://api.deepseek.com/chat/completions",
-    textOnly: true,
   },
 };
+// DeepSeek Flash accepts inline PNGs. Keep Pro and unknown DeepSeek IDs
+// statistics-only until image support is confirmed for those models.
+export function supportsStrip({ provider, model }) {
+  return (
+    provider !== "DeepSeek" ||
+    [
+      "deepseek-flash",
+      "deepseek-v4-flash",
+      "deepseek-v4-flash-vision-exp",
+    ].includes(model)
+  );
+}
 export function strip(rec, offset) {
   const leads = processLeads(rec.raw),
     scale = rangeFor(leads);
@@ -137,7 +148,7 @@ export async function analyze(settings, info, picture, signal) {
 export async function followUp(settings, record, messages, signal) {
   const review = latestReview(messages);
   const picture =
-    providers[settings.provider].textOnly || review.offset == null
+    !supportsStrip(settings) || review.offset == null
       ? null
       : strip(record, review.offset);
   const prompt =
@@ -149,7 +160,7 @@ export async function followUp(settings, record, messages, signal) {
 export async function testProvider(settings, signal) {
   // Use the same endpoint and input type as a review, with no recording data.
   let picture = null;
-  if (!providers[settings.provider].textOnly) {
+  if (supportsStrip(settings)) {
     const tile = document.createElement("canvas");
     tile.width = tile.height = 64;
     const ctx = tile.getContext("2d");
