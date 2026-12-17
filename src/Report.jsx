@@ -90,7 +90,11 @@ function Impression({ report: r }) {
     >
       <div className="assessmentTitle">
         <Icon aria-hidden="true" />
-        <h3>{labels[r.assessment]}</h3>
+        <h3>
+          {r.assessment === "normal_appearing" && r.scope?.includes("excerpt")
+            ? "Normal-looking excerpt"
+            : labels[r.assessment]}
+        </h3>
         <span>{r.scope}</span>
       </div>
       <div className="assessmentReason">{r.headline}</div>

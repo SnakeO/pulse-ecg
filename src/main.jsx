@@ -18,6 +18,7 @@ import {
   Upload,
   Bluetooth,
   ChevronRight,
+  ChevronLeft,
   Sparkles,
   X,
   CircleDot,
@@ -37,7 +38,7 @@ import {
 } from "lucide-react";
 import "@fontsource-variable/inter/wght.css";
 import Graph, { IconButton, Segmented, clock } from "./Graph.jsx";
-import { parseCSV, synthetic, lengthOf, csvFor, stats } from "./signal.js";
+import { hz, parseCSV, synthetic, lengthOf, csvFor, stats } from "./signal.js";
 import { store } from "./storage.js";
 import { capture, pairDevice } from "./device.js";
 import {
@@ -46,6 +47,7 @@ import {
   summary,
   strip,
   supportsStrip,
+  waveform,
   testProvider,
 } from "./ai.js";
 import { Profiles, Connect } from "./Account.jsx";
@@ -273,7 +275,7 @@ function Preferences({
       <small>
         {provider === "DeepSeek"
           ? supportsStrip({ provider, model })
-            ? "Flash can review a six-lead waveform excerpt and timing statistics."
+            ? "Flash can review the full six-lead waveform and timing statistics."
             : "Statistics only. Choose deepseek-flash for waveform review."
           : "Choose a model with image input for waveform review."}
       </small>
@@ -381,26 +383,84 @@ function Preferences({
     </form>
   );
 }
-function Review({ record, offset, settings, configure, done, close }) {
+function WaveformPreview({ series }) {
+  const [index, select] = useState(0);
+  const { start, end } = series.ranges[index];
+  const total = series.ranges.length;
+  const time = (n) => Number((n / hz).toFixed(3));
+  const range = time(start) + "–" + time(end) + " s";
+  let url;
+  try {
+    url = series.image(index);
+  } catch {
+    return (
+      <p role="alert">Couldn’t render the waveform. Try reloading the page.</p>
+    );
+  }
+  return (
+    <section className="waveformPreview" aria-label="Full waveform preview">
+      <div className="row">
+        <IconButton
+          name="Previous strip"
+          disabled={!index}
+          onClick={() => select(index - 1)}
+        >
+          <ChevronLeft />
+        </IconButton>
+        <div aria-live="polite">
+          <strong>{range}</strong>
+          <span>
+            Strip {index + 1} of {total}
+          </span>
+        </div>
+        <IconButton
+          name="Next strip"
+          disabled={index === total - 1}
+          onClick={() => select(index + 1)}
+        >
+          <ChevronRight />
+        </IconButton>
+      </div>
+      <img
+        className="strip"
+        src={url}
+        alt={"Six leads from " + time(start) + " to " + time(end) + " seconds"}
+      />
+      {total > 1 && (
+        <input
+          type="range"
+          min={1}
+          max={total}
+          value={index + 1}
+          aria-label="Preview strip"
+          aria-valuetext={range}
+          onChange={(e) => select(Number(e.target.value) - 1)}
+        />
+      )}
+    </section>
+  );
+}
+function Review({ record, settings, configure, done, close }) {
   const { provider, model } = settings;
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const controller = useRef();
   useEffect(() => () => controller.current?.abort(), []);
-  const picture = useMemo(
-    () => (supportsStrip({ provider, model }) ? strip(record, offset) : null),
-    [provider, model, offset, record],
+  const series = useMemo(
+    () => (supportsStrip({ provider, model }) ? waveform(record) : null),
+    [provider, model, record],
   );
+  const pages = series?.ranges.length || 0;
   const info = useMemo(() => summary(record), [record]);
   async function send() {
     setBusy(true);
     setError("");
     const ctrl = (controller.current = new AbortController());
-    const timer = setTimeout(() => ctrl.abort("timeout"), 90000);
+    const timer = setTimeout(() => ctrl.abort("timeout"), 180000);
     try {
-      const result = await analyze(settings, info, picture, ctrl.signal);
+      const result = await analyze(settings, info, series, ctrl.signal);
       if (!ctrl.signal.aborted)
-        done({ ...result, provider, model, offset: picture ? offset : null });
+        done({ ...result, provider, model, waveformPages: pages });
     } catch (e) {
       if (ctrl.signal.reason === "timeout")
         setError("Request timed out. Please try again.");
@@ -419,27 +479,29 @@ function Review({ record, offset, settings, configure, done, close }) {
       </button>
       <p>
         {record.source === "Sample" ? "This is a simulated recording. " : ""}
-        Send {picture ? "the six-lead excerpt below and " : ""}timing and signal
-        statistics for the whole recording to {provider}?{" "}
-        {picture ? "" : "No waveform will be sent."} No device ID, recording
-        date or prior messages are included. Your health analysis and follow-up
-        chat will be saved with this recording.
+        {pages ? (
+          <>
+            Send the <b>full {info.durationSeconds} s ECG</b> ({pages} six-lead{" "}
+            {pages === 1 ? "image" : "images"}) and timing statistics to{" "}
+            {provider}?
+          </>
+        ) : (
+          <>
+            Send timing and signal statistics for the whole recording to{" "}
+            {provider}? No waveform will be sent.
+          </>
+        )}
       </p>
-      {picture && (
-        <img
-          className="strip"
-          src={picture}
-          alt="Baseline-adjusted excerpt to be shared"
-        />
-      )}
+      {series && <WaveformPreview series={series} />}
       <details>
         <summary>Preview statistics</summary>
         <pre>{JSON.stringify(info, null, 2)}</pre>
       </details>
       <p className="fine">
-        This may incur API charges. The provider may store sensitive health
-        data. AI can make mistakes. Never use a review for diagnosis or urgent
-        decisions.
+        No device ID, recording date or chat history is included. Pulse saves
+        the review with this ECG. The provider may retain health data and charge
+        for {pages ? "all images" : "the request"}. AI can make mistakes. Never
+        rely on it for urgent decisions.
       </p>
       {error && <p role="alert">{error}</p>}
       <button disabled={busy} className="btn dark full" onClick={send}>
@@ -1348,7 +1410,6 @@ function App({ initialKeys }) {
           {modal === "review" && (
             <Review
               record={record}
-              offset={offset.current}
               settings={settings}
               close={close}
               configure={() => open("configure")}

@@ -42,9 +42,11 @@ function Bubble({ message: m, metrics }) {
           <span title={m.model}>
             {m.provider}
             {m.kind === "review"
-              ? m.offset == null
-                ? " · Statistics"
-                : " · Strip at " + m.offset.toFixed(1) + " s"
+              ? m.waveformPages
+                ? " · Full ECG"
+                : m.offset == null
+                  ? " · Statistics"
+                  : " · Strip at " + m.offset.toFixed(1) + " s"
               : ""}
           </span>
         )}
@@ -104,7 +106,8 @@ export default function Chat({
     input = useRef();
   const pending = last.role === "user",
     locked = saving || busy || failed;
-  const withStrip = review.offset != null && supportsStrip(settings);
+  const withStrip =
+    (review.waveformPages || review.offset != null) && supportsStrip(settings);
   useEffect(() => () => controller.current?.abort(), []);
   useLayoutEffect(() => {
     const node = log.current;
@@ -135,7 +138,7 @@ export default function Chat({
     try {
       if (!pending && !(await save(next))) return;
       if (ctrl.signal.aborted) return;
-      timer = setTimeout(() => ctrl.abort("timeout"), 90000);
+      timer = setTimeout(() => ctrl.abort("timeout"), 180000);
       const text = await followUp(
         settings,
         next,
@@ -328,8 +331,15 @@ export default function Chat({
             <small className="chatScope">
               Sending shares your question, latest review, up to six recent
               exchanges and ECG statistics
-              {withStrip ? " plus the original strip" : ""} with{" "}
-              {settings.provider} ({settings.model}). API charges may apply.
+              {withStrip
+                ? review.waveformPages
+                  ? " plus the full ECG (" +
+                    review.waveformPages +
+                    (review.waveformPages === 1 ? " image)" : " images)")
+                  : " plus the original strip"
+                : ""}{" "}
+              with {settings.provider} ({settings.model}). API charges may
+              apply.
             </small>
           )}
           <small className="healthNote">

@@ -124,7 +124,11 @@ try {
   await page.locator("input[type=file]").setInputFiles({
     name: "samples.csv",
     mimeType: "text/csv",
-    buffer: Buffer.from(csvFor(synthetic())),
+    buffer: Buffer.from(
+      csvFor({
+        raw: synthetic().raw.map((ch) => Int16Array.from([...ch, ...ch])),
+      }),
+    ),
   });
   await page.locator(".date").waitFor();
   await page.reload();
@@ -165,6 +169,19 @@ try {
   await hit("Close");
   await hit("History");
   await page.locator(".item").first().locator("button").first().click();
+  const imagesOf = (body) => {
+    const parts = body.contents?.[0].parts ?? body.messages[0].content;
+    return Array.isArray(parts)
+      ? parts
+          .map(
+            (part) =>
+              part.image_url?.url?.split(",")[1] ??
+              part.inline_data?.data ??
+              part.source?.data,
+          )
+          .filter(Boolean)
+      : [];
+  };
   const models = {
     OpenAI: "gpt-6.3-astra",
     Gemini: "gemini-4-neon",
@@ -203,6 +220,26 @@ try {
       await page.locator("dialog .strip").count(),
       Number(withImage),
     );
+    let first, last;
+    if (withImage) {
+      await see("full 60 s ECG");
+      await see("Strip 1 of 10");
+      first = (await page.locator("dialog .strip").getAttribute("src")).split(
+        ",",
+      )[1];
+      await hit("Next strip");
+      await see("6–12 s");
+      await page.getByRole("slider", { name: "Preview strip" }).press("End");
+      await see("54–60 s");
+      await see("Strip 10 of 10");
+      last = (await page.locator("dialog .strip").getAttribute("src")).split(
+        ",",
+      )[1];
+      if (provider === "DeepSeek")
+        await page
+          .locator("dialog")
+          .screenshot({ path: "/tmp/pulse-full-request.png" });
+    }
     assert.equal(sent.length, before);
     await hit("Send to " + provider);
     await page
@@ -231,7 +268,7 @@ try {
       ? "Inconclusive"
       : provider === "Gemini"
         ? "Potentially abnormal"
-        : "Normal-looking excerpt";
+        : "Normal-looking pattern";
     assert.equal(await banner.locator("h3").innerText(), expected);
     assert.ok(
       (await banner.locator(".concerns").innerText()).includes("Concerns"),
@@ -239,6 +276,16 @@ try {
     if (provider === "Gemini")
       assert.match(await banner.innerText(), /Uneven spacing/);
     const requestBody = sent.at(-1)[1];
+    const images = imagesOf(requestBody);
+    assert.equal(images.length, withImage ? 10 : 0);
+    assert.equal(new Set(images).size, images.length);
+    if (withImage) {
+      assert.ok(images[0] === first && images.at(-1) === last);
+      assert.match(
+        await page.locator(".chatScope").innerText(),
+        /full ECG .*10 images/,
+      );
+    }
     assert.equal(
       requestBody.generationConfig?.responseMimeType ||
         requestBody.output_config?.format?.type ||
@@ -272,6 +319,7 @@ try {
         request.generationConfig,
       undefined,
     );
+    assert.ok(JSON.stringify(imagesOf(request)) === JSON.stringify(images));
     const turns = request.messages || request.contents;
     assert.equal(turns.length, 3);
     assert.equal(turns[1].role, provider === "Gemini" ? "model" : "assistant");
@@ -302,6 +350,7 @@ try {
   await hit("Send to DeepSeek");
   await see("Retry with DeepSeek");
   assert.equal(sent.at(-1)[1].messages.length, 5);
+  assert.equal(imagesOf(sent.at(-1)[1]).length, 10);
   await page.evaluate(() => (window.testStatus = 0));
   await hit("Retry with DeepSeek");
   await page.locator(".bubble").nth(16).waitFor();

@@ -4,7 +4,7 @@ export const report = {
   headline: "Simulated beats are spaced about a second apart",
   quality: "usable",
   qualityNote:
-    "The example shows distinct peaks. The short excerpt only covers part of the recording.",
+    "The example shows distinct peaks. Signal quality can vary between recordings.",
   observations:
     "The detector estimates about 64 beats per minute. There’s a small variation in the gaps between peaks.",
   significance:

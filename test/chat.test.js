@@ -61,8 +61,8 @@ test("reports retain readable context, ignore extra data and mark missing timing
     true,
   );
   for (const k in report) assert.deepEqual(result.report[k], report[k]);
-  assert.equal(result.report.scope, "Demo · ECG excerpt and timing");
-  assert.match(result.text, /Normal-looking excerpt/);
+  assert.equal(result.report.scope, "Demo · Full ECG and timing");
+  assert.match(result.text, /Normal-looking pattern/);
   assert.ok(result.text.includes(report.question));
   assert.equal(
     parseReview(JSON.stringify(report), { estimatedBPM: null }).report.quality,
@@ -109,7 +109,7 @@ test("a normal-looking label requires a usable, complete recording and a wavefor
       hasStrip,
     );
     assert.equal(parsed.report.assessment, "inconclusive");
-    assert.doesNotMatch(parsed.text, /Normal-looking excerpt/);
+    assert.doesNotMatch(parsed.text, /Normal-looking pattern/);
   }
 });
 test("specific concerns survive in context, including when conflicting evidence is inconclusive", () => {
@@ -145,4 +145,23 @@ test("DeepSeek image support follows the model, including Flash aliases", () => 
     assert.ok(supportsStrip({ provider: "DeepSeek", model }));
   for (const model of ["deepseek-v4-pro", "unknown"])
     assert.equal(supportsStrip({ provider: "DeepSeek", model }), false);
+});
+import { stripRanges } from "../src/ai.js";
+test("waveform strips cover every sample exactly once including partial endings", () => {
+  for (const n of [2, 1799, 1800, 1801, 9000, 18000, 36000, 36001, 180000]) {
+    const ranges = stripRanges(n);
+    assert.equal(ranges.length, Math.ceil(n / 1800));
+    let position = 0;
+    for (const { start, end } of ranges) {
+      assert.equal(start, position);
+      assert.equal(end, Math.min(start + 1800, n));
+      position = end;
+    }
+    assert.equal(position, n);
+  }
+});
+test("an original offset keeps one strip for legacy chat and PNG export", () => {
+  assert.deepEqual(stripRanges(18000, 0), [{ start: 0, end: 1800 }]);
+  assert.deepEqual(stripRanges(18000, 3.43), [{ start: 1029, end: 2829 }]);
+  assert.deepEqual(stripRanges(18000, 58), [{ start: 16200, end: 18000 }]);
 });

@@ -1,12 +1,12 @@
 export const labels = {
-  normal_appearing: "Normal-looking excerpt",
+  normal_appearing: "Normal-looking pattern",
   potentially_abnormal: "Potentially abnormal",
   inconclusive: "Inconclusive",
 };
 
 const fields = {
   assessment:
-    "Choose normal_appearing, potentially_abnormal or inconclusive. Describe only the supplied evidence. Reserve normal_appearing for a clear waveform excerpt with interpretable timing, usable quality, no concerns and no material uncertainty. Use potentially_abnormal only for a specific supported pattern worth clinical review. Use inconclusive for poor signal, ambiguity or missing information. Timing statistics alone cannot establish normality.",
+    "Choose normal_appearing, potentially_abnormal or inconclusive. Describe only the supplied evidence. Reserve normal_appearing for clear waveform images throughout the recording with interpretable timing, usable quality, no concerns and no material uncertainty. Use potentially_abnormal only for a specific supported pattern worth clinical review. Use inconclusive for poor signal, ambiguity or missing information. Timing statistics alone cannot establish normality.",
   concerns: [
     {
       title: "Name one specific observation in a few words",
@@ -145,11 +145,11 @@ export function parseReview(input, info, hasStrip = false) {
   if (limit && report.headline !== limit) report.limit = limit;
   report.scope =
     (info.sample ? "Demo · " : "") +
-    (hasStrip ? "ECG excerpt and timing" : "Timing only");
+    (hasStrip ? "Full ECG and timing" : "Timing only");
   report.concernSummary = flagged
     ? ""
     : report.assessment === "normal_appearing"
-      ? "No specific concerns flagged in the excerpt. A short recording can miss problems."
+      ? "No specific concerns flagged in this recording. An ECG can miss problems."
       : "There isn’t enough evidence to rule concerns in or out.";
   const text = [
     report.scope + " · " + labels[report.assessment],

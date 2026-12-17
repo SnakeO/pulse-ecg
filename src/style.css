@@ -2132,3 +2132,59 @@ dialog:has(.chat) {
   border-radius: 10px;
   font-weight: 550;
 }
+.waveformPreview {
+  background: #f6f7fa;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  padding: 2px 8px 6px;
+  margin-bottom: 12px;
+}
+.waveformPreview .row > div {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
+.waveformPreview span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.waveformPreview .strip {
+  display: block;
+  border-radius: 8px;
+}
+.waveformPreview .icon:disabled {
+  opacity: 0.3;
+}
+.sheet .waveformPreview input[type="range"] {
+  height: 26px;
+  margin: 3px 0 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  accent-color: var(--red);
+  cursor: pointer;
+}
+@media (max-width: 440px) {
+  .waveformPreview .row > div {
+    align-items: center;
+    flex-direction: column;
+    gap: 0;
+    line-height: 1.35;
+  }
+}
+@media (max-height: 760px) {
+  .sheet:has(.waveformPreview) {
+    padding-block: 12px 16px;
+  }
+  .sheet:has(.waveformPreview) > .row:first-child {
+    margin-bottom: 6px;
+  }
+  .sheet:has(.waveformPreview) p {
+    margin-block: 8px;
+  }
+  .sheet:has(.waveformPreview) .full {
+    margin-top: 10px;
+  }
+}
