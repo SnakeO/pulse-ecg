@@ -1,0 +1,12 @@
+{
+  "name": "your-pages-project",
+  "pages_build_output_dir": "dist",
+  "compatibility_date": "2026-05-14",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "pulse-ecg-vault",
+      "database_id": "YOUR_D1_DATABASE_ID"
+    }
+  ]
+}
