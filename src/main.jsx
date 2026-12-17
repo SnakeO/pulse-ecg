@@ -40,7 +40,6 @@ import "@fontsource-variable/inter/wght.css";
 import Graph, { IconButton, Segmented, clock } from "./Graph.jsx";
 import { hz, parseCSV, synthetic, lengthOf, csvFor, stats } from "./signal.js";
 import { store } from "./storage.js";
-import { listenForWake } from "./autoRecord.js";
 import { capture, pairDevice } from "./device.js";
 import {
   analyze,
@@ -575,7 +574,7 @@ function Guide({
             value={seconds}
             change={setSeconds}
           />
-          <button className="btn primary full" onClick={() => begin()}>
+          <button className="btn primary full" onClick={begin}>
             <Bluetooth />
             Connect and record
           </button>
@@ -625,7 +624,7 @@ function Waves() {
     </svg>
   );
 }
-function Pairing({ paired, account, forget, setBusy, done, arm }) {
+function Pairing({ paired, account, forget, setBusy, done }) {
   const [stage, setStage] = useState(""),
     [error, setError] = useState("");
   async function start() {
@@ -676,8 +675,8 @@ function Pairing({ paired, account, forget, setBusy, done, arm }) {
               ))}
           </dl>
           <p className="fine">
-            Turn on Auto-record in Monitor to start a countdown when this Kardia
-            wakes. The browser keeps the hardware serial private.
+            Pulse reconnects when you record. The browser keeps the hardware
+            serial private.
           </p>
           <button className="btn dark full" onClick={() => done(paired, true)}>
             <Cloud />
@@ -706,9 +705,8 @@ function Pairing({ paired, account, forget, setBusy, done, arm }) {
             </li>
           </ol>
           <p className="fine">
-            {arm
-              ? "Keep holding after pairing. Pulse will listen for your Kardia and start the three-second countdown. You can turn off Auto-record on Monitor."
-              : "Pairing alone doesn’t record. If you enabled Auto-record for this recorder, it resumes when you return to Monitor."}
+            Pairing doesn’t start a recording. Turn Bluetooth back on for your
+            other phone when you finish using Pulse.
           </p>
           {error && <p role="alert">{error}</p>}
           <button className="btn dark full" disabled={!!stage} onClick={start}>
@@ -723,57 +721,6 @@ function Pairing({ paired, account, forget, setBusy, done, arm }) {
         </p>
       )}
     </>
-  );
-}
-function AutoRecord({
-  enabled,
-  paired,
-  status,
-  live,
-  person,
-  change,
-  disabled,
-}) {
-  const listening = enabled && !live && status === "listening";
-  return (
-    <div className={"autoRecord" + (enabled ? " enabled" : "")}>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={enabled}
-        aria-label="Auto-record"
-        aria-describedby="auto-status"
-        disabled={disabled}
-        onClick={change}
-      >
-        <span className="autoSwitch" aria-hidden="true" />
-        Auto-record
-      </button>
-      <span id="auto-status" role="status">
-        {live ? (
-          live.count ? (
-            "Recording for " + person
-          ) : (
-            "Hold still · " + person
-          )
-        ) : !enabled ? (
-          paired ? (
-            "Start a countdown when your Kardia wakes."
-          ) : (
-            "Pair to start hands-free."
-          )
-        ) : status === "release" ? (
-          "Lift your fingers and wait for Listening."
-        ) : listening ? (
-          <>
-            <i />
-            Listening · Hold both pads · {person}
-          </>
-        ) : (
-          "Paused · Return to Monitor to resume."
-        )}
-      </span>
-    </div>
   );
 }
 function Side({ live, open, record, startReview, paired, blocked, account }) {
@@ -952,33 +899,6 @@ function localProfiles() {
 function App({ initialKeys }) {
   const [savedKeys, setSavedKeys] = useState(initialKeys);
   const [paired, setPaired] = useState(null);
-  const [auto, setAuto] = useState(false),
-    [listener, setListener] = useState("paused");
-  const gate = useRef({ release: false });
-  function setAutoMode(enabled, device = paired?.device) {
-    gate.current.release = false;
-    setAuto(enabled);
-    if (device) {
-      try {
-        const key = "pulse-auto-record:" + device.id;
-        if (enabled) localStorage.setItem(key, "on");
-        else localStorage.removeItem(key);
-      } catch {
-        /* Session-only preference if storage is unavailable. */
-      }
-    }
-  }
-  function rememberPair(info, arm = false) {
-    if (!paired || paired.device.id !== info.device.id) {
-      let enabled = arm;
-      try {
-        enabled ||=
-          localStorage.getItem("pulse-auto-record:" + info.device.id) === "on";
-      } catch {}
-      setAutoMode(enabled, info.device);
-    }
-    setPaired(info);
-  }
   const [account, setAccount] = useState(null),
     [people, setPeople] = useState(localProfiles),
     [current, setCurrent] = useState("main");
@@ -1110,62 +1030,11 @@ function App({ initialKeys }) {
     close();
     file.current.click();
   };
-  const onWake = useRef();
-  useLayoutEffect(() => {
-    onWake.current = (server) => begin(server, true);
-  });
-  const armed = auto && paired && !live && !history && !modal && !blocked;
-  useLayoutEffect(() => {
-    if (!armed) return;
-    let cancel;
-    function listen() {
-      if (document.hidden) {
-        cancel?.();
-        cancel = null;
-        setListener("paused");
-        return;
-      }
-      if (cancel) return;
-      cancel = listenForWake(paired.device, gate.current, {
-        onStatus: setListener,
-        onError: (message) => {
-          setAutoMode(false, paired.device);
-          notify(message);
-        },
-        onReady: (server) => {
-          if (document.hidden) {
-            server?.disconnect();
-            return;
-          }
-          onWake.current(server);
-        },
-      });
-    }
-    document.addEventListener("visibilitychange", listen);
-    listen();
-    return () => {
-      document.removeEventListener("visibilitychange", listen);
-      cancel?.();
-    };
-  }, [armed, paired?.device]);
-  useEffect(() => {
-    if (!live?.automatic) return;
-    function pause() {
-      if (document.hidden && !live.count) stop.current?.();
-    }
-    document.addEventListener("visibilitychange", pause);
-    return () => document.removeEventListener("visibilitychange", pause);
-  }, [live]);
-  function begin(connectedServer = null, automatic = false) {
+  function begin() {
     close();
     setHistory(false);
     notify("");
-    const session = {
-      target: seconds,
-      count: 0,
-      stage: "Connecting",
-      automatic,
-    };
+    const session = { target: seconds, count: 0, stage: "Connecting" };
     setLive(session);
     window.scrollTo(0, 0);
     let ended = false;
@@ -1178,8 +1047,7 @@ function App({ initialKeys }) {
       .catch(() => {});
     stop.current = capture(seconds, {
       paired,
-      connectedServer,
-      onPaired: (info) => rememberPair(info),
+      onPaired: setPaired,
       onStage: (s) => {
         session.stage = s;
         setStage(s);
@@ -1200,7 +1068,6 @@ function App({ initialKeys }) {
       },
       onDone: (rec, msg) => {
         ended = true;
-        gate.current.release = true;
         wake.current?.release();
         wake.current = null;
         setLive(null);
@@ -1257,7 +1124,6 @@ function App({ initialKeys }) {
   }
   const title = {
     pair: paired ? "Device details" : "Pair Kardia",
-    arm: "Set up auto-record",
     profiles: "Profiles and storage",
     cloud: "Cloud account",
     complete: "Recording complete",
@@ -1378,27 +1244,6 @@ function App({ initialKeys }) {
             </fieldset>
           )}
         </div>
-        {!history &&
-          navigator.bluetooth &&
-          isSecureContext &&
-          (!live || auto) && (
-            <AutoRecord
-              enabled={auto}
-              paired={paired}
-              person={person.name}
-              live={live}
-              disabled={blocked}
-              status={armed ? listener : "paused"}
-              change={() => {
-                if (!paired) {
-                  open("arm");
-                  return;
-                }
-                setAutoMode(!auto);
-                if (live?.automatic && !live.count) stop.current?.();
-              }}
-            />
-          )}
         <input
           ref={file}
           hidden
@@ -1493,20 +1338,17 @@ function App({ initialKeys }) {
       </main>
       {modal && (
         <Modal key={modal} title={title[modal]} close={close}>
-          {(modal === "pair" || modal === "arm") && (
+          {modal === "pair" && (
             <Pairing
-              arm={modal === "arm"}
               paired={paired}
               account={account}
               setBusy={setBusy}
               forget={() => {
-                setAutoMode(false);
                 setPaired(null);
                 close();
               }}
               done={(info, manage) => {
-                rememberPair(info, modal === "arm");
-                if (modal === "arm") open("");
+                setPaired(info);
                 if (manage) open(account ? "profiles" : "cloud");
               }}
             />

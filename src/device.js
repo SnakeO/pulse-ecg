@@ -136,7 +136,7 @@ export async function pairDevice(onStage) {
 }
 export function capture(
   seconds,
-  { onStage, onData, onDone, paired, onPaired, onCountIn, connectedServer },
+  { onStage, onData, onDone, paired, onPaired, onCountIn },
 ) {
   let device,
     cmd,
@@ -227,7 +227,7 @@ export function capture(
       "Connection timed out. Close other Kardia apps and try again.",
     );
     device.addEventListener("gattserverdisconnected", lost);
-    const server = connectedServer ?? (await device.gatt.connect());
+    const server = await device.gatt.connect();
     if (closed) {
       server.disconnect();
       return;
@@ -236,7 +236,6 @@ export function capture(
     if (closed) return;
     cmd.addEventListener("characteristicvaluechanged", reply);
     await cmd.startNotifications();
-    if (closed) return;
     const info = await readInfo(server);
     if (closed) return;
     validate(device, info);

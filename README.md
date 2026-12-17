@@ -36,16 +36,6 @@ The app derives separate authentication and AES-256-GCM encryption material usin
 
 ## Record and replay
 
-### Hands-free recording
-
-1. Select the person and recording length in **Monitor**. Turn on **Auto-record** below the recording controls. If prompted, hold both pads and choose the recorder in the Bluetooth picker. Pulse remembers the switch for that device in this browser. After a reload, select the device again.
-2. Leave Monitor visible. While **Listening** is shown, hold both pads. If the recorder is already awake it may connect immediately. The countdown starts with the first samples. **Stop** during the countdown saves nothing.
-3. Lift your fingers when finished. Return to Monitor and wait for **Listening** before the next reading. Pulse waits for about eight seconds of quiet to reduce repeat triggers. Turn the switch off for manual recording.
-
-Pulse uses the paired recorder waking up as a proxy for contact. It cannot sense individual fingers. It watches for Bluetooth advertisements when available and otherwise tries to reconnect to that recorder. A wake-up can happen without good electrode contact. Listening pauses in History, dialogs and hidden tabs. Keep the page visible through the capture. The active profile and storage mode apply automatically. AI review still requires a separate send action.
-
-### Manual recording
-
 Select 30, 60, or 120 seconds next to **Record ECG**, choose **Record ECG**, then follow the connection guide. Select the device in the browser picker. Close any other Kardia reader first. Pairing to a computer can require re-pairing on the phone. Follow the device's own instructions for electrode placement. Leave the tab visible. The animated count-in skips the first 900 sample pairs (three seconds at 300 Hz) before the selected duration begins. Stopping during the countdown saves nothing. Stopping later keeps a partial recording. A browser or OS that doesn't expose Web Bluetooth can use **Import CSV**.
 
 For a previous Swift capture, import the file named `samples.csv`. Pulse also imports its own CSV files. All imports expect consecutive numbered 300 Hz samples, two signed 16-bit channels and a maximum of ten minutes. The History date for an import reflects import time. The export keeps raw I and II, plus calculated III, aVR, aVL and aVF.
@@ -103,7 +93,6 @@ Open [localhost:4317](http://localhost:4317) in Chrome. The preview supports loc
 | --- | --- |
 | `npm test` | Protocol decoding, CSV, signal processing, analysis validation and chat history |
 | `npm run check` | Playback, mock Bluetooth, provider requests, key persistence and offline reload |
-| `node test/auto.mjs` | Hands-free capture, Bluetooth fallback, pause, cancellation and rearming |
 | `node test/screenshots.mjs` | Regenerates the five README images in a clean Chrome profile |
 | `node test/cloud.mjs` | Account and encrypted storage flows against the local Pages server |
 
